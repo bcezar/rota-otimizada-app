@@ -1,6 +1,6 @@
 # Rota Otimizada — App mobile: status atual
 
-Última atualização: 2026-11-01
+Última atualização: 2026-11-19
 
 ## Onde paramos
 
@@ -21,7 +21,7 @@ ok.
 | Fluxo de adicionar parada | Busca por texto, ditado por voz em `pt-BR`, Mapa, Lote, Lista de endereços (com switch), Importar. Ditado implementado; falta validar o reconhecimento nos aparelhos. |
 | Detalhe da parada | Mesmas seções do endereço salvo (nome, notas, cliente, tags), aplicadas à parada da rota. Validado. |
 | Resultado | Lista ordenada, visitada/pulada, Google Maps, compartilhar e copiar. A exportação para arquivo CSV/PDF fica no menu de opções da rota e inclui notas, nome do local, cliente, contatos e tags. |
-| Login | Magic link por e-mail com retorno móvel por deep link e troca de código temporário; callback ainda depende de development build para validar. Login provisório sem magic link disponível apenas em desenvolvimento e bloqueado por padrão no backend. |
+| Login | Magic link/código por e-mail, acesso de revisão com senha e login nativo Google no Android. O OAuth Android foi implementado no app e no backend, aguardando configurar o ID OAuth Web no ambiente do app e validar em um Development Build. Login Google no iOS fica para quando houver cliente OAuth e esquema reverso iOS. |
 
 ## Decisões importantes
 
@@ -54,6 +54,35 @@ ok.
   `saved_routes` é reutilizada; validar o fluxo no simulador.
 
 ## Pendências
+
+**Publicação Google Play — acesso para revisão:**
+- A faixa de teste interno está ativa. A declaração **Detalhes do login / App access**
+  precisa ser respondida como **Sim**, pois áreas da conta e recursos Pro exigem
+  autenticação ou acesso pago. O modo visitante não dá acesso completo.
+- Para revisar o app, o Google exige instruções em inglês e acesso reutilizável
+  a todas as áreas restritas, inclusive Pro, sem exigir que a equipe crie conta,
+  use conta pessoal, faça compra ou dependa de teste gratuito.
+- O login atual usa link/código enviado por e-mail; o código expira, portanto esse
+  fluxo não serve como credencial permanente de revisão. A declaração pode ficar
+  pendente enquanto seguimos com o teste interno; não declarar que todas as áreas
+  estão abertas nem enviar credenciais pessoais.
+- **Próxima decisão:** projetar um acesso de revisão dedicado e seguro, com
+  entitlement Pro de demonstração sem cobrança. Login e senha convencionais são
+  uma possibilidade, mas não uma exigência em si: o requisito é acesso estável,
+  reutilizável e completo. Evitar enfraquecer o login normal ou adicionar um
+  bypass genérico de autenticação.
+
+**Login Google nativo:**
+- O app Android recebe um ID token pelo Credential Manager e o envia ao backend;
+  o backend valida assinatura, expiração, emissor, audiência e e-mail verificado
+  antes de criar/vincular a conta e emitir a sessão própria.
+- O backend usa o `GOOGLE_CLIENT_ID` Web já existente como audiência. O app precisa
+  receber o mesmo ID público como `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` nos ambientes
+  locais e EAS. Nenhum `client_secret` é usado no app.
+- A configuração Android (OAuth client com package name e SHA-1) já foi feita no
+  Google Cloud. Gerar um novo Development Build para incluir `react-native-nitro-google-signin`.
+- Login Google no iOS ainda não está habilitado; exige cliente OAuth iOS e, para
+  publicação na App Store, avaliar também a exigência de Sign in with Apple.
 
 **Prioridade imediata:**
 1. Validar no emulador a correção de layout da tela **Ajustar ordem**. O

@@ -1,10 +1,26 @@
 import { apiFetch } from './client';
 import type { LoginResponse, UserResponse } from './types';
 
-export function requestMagicLink(email: string): Promise<{ ok: boolean }> {
-  return apiFetch<{ ok: boolean }>('/api/v1/auth/magic-request', {
+export type LoginMethod = 'email_code' | 'reviewer_password';
+
+export function requestMagicLink(email: string): Promise<{ ok: boolean; auth_method: LoginMethod }> {
+  return apiFetch<{ ok: boolean; auth_method: LoginMethod }>('/api/v1/auth/magic-request', {
     method: 'POST',
     body: { email, client: 'app' },
+  });
+}
+
+export function reviewerLogin(email: string, password: string): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/api/v1/auth/reviewer-login', {
+    method: 'POST',
+    body: { email, password },
+  });
+}
+
+export function loginWithGoogle(idToken: string): Promise<LoginResponse> {
+  return apiFetch<LoginResponse>('/api/v1/auth/google/mobile', {
+    method: 'POST',
+    body: { id_token: idToken },
   });
 }
 

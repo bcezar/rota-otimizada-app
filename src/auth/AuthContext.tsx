@@ -12,6 +12,7 @@ import {
 } from 'react';
 
 import * as authApi from '../api/auth';
+import type { LoginMethod } from '../api/auth';
 import type { LoginResponse, UserResponse } from '../api/types';
 
 const TOKEN_KEY = 'auth_token';
@@ -28,7 +29,9 @@ interface AuthContextValue {
   beginProActivationCheck: () => void;
   verifyProActivation: () => Promise<void>;
   clearProActivationStatus: () => void;
-  requestLoginLink: (email: string) => Promise<void>;
+  requestLoginLink: (email: string) => Promise<LoginMethod>;
+  reviewerLogin: (email: string, password: string) => Promise<void>;
+  loginWithGoogle: (idToken: string) => Promise<void>;
   verifyLoginCode: (email: string, code: string) => Promise<void>;
   provisionalDevLogin: (email: string) => Promise<void>;
   completeLogin: (session: LoginResponse) => Promise<void>;
@@ -132,7 +135,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [proActivationStatus, refreshUser, token, verifyProActivation]);
 
   async function requestLoginLink(email: string) {
-    await authApi.requestMagicLink(email);
+    const result = await authApi.requestMagicLink(email);
+    return result.auth_method;
+  }
+
+  async function reviewerLogin(email: string, password: string) {
+    const session = await authApi.reviewerLogin(email, password);
+    await completeLogin(session);
+  }
+
+  async function loginWithGoogle(idToken: string) {
+    const session = await authApi.loginWithGoogle(idToken);
+    await completeLogin(session);
   }
 
   async function verifyLoginCode(email: string, code: string) {
@@ -180,6 +194,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       verifyProActivation,
       clearProActivationStatus,
       requestLoginLink,
+      reviewerLogin,
+      loginWithGoogle,
       verifyLoginCode,
       provisionalDevLogin,
       completeLogin,

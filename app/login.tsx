@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
@@ -7,16 +8,26 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  Platform,
   View,
 } from 'react-native';
 
 import { useAuth } from '../src/auth/AuthContext';
+import { requestGoogleIdToken } from '../src/auth/googleSignIn';
 import { colors } from '../src/theme/colors';
 
+const PRIVACY_URL = 'https://rotaotimizada.com.br/privacidade';
+const TERMS_URL = 'https://rotaotimizada.com.br/termos-de-uso';
+
+function isValidEmail(value: string) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+}
+
 export default function Login() {
-  const { requestLoginLink, verifyLoginCode, provisionalDevLogin, continueAsGuest } = useAuth();
+  const { requestLoginLink, reviewerLogin, loginWithGoogle, verifyLoginCode, provisionalDevLogin, continueAsGuest } = useAuth();
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoogleSigningIn, setIsGoogleSigningIn] = useState(false);
   const [error, setError] = useState('');
   const [linkSent, setLinkSent] = useState(false);
   const [hasSentCode, setHasSentCode] = useState(false);
@@ -24,6 +35,10 @@ export default function Login() {
   const [isVerifyingCode, setIsVerifyingCode] = useState(false);
   const [codeError, setCodeError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [reviewerLoginVisible, setReviewerLoginVisible] = useState(false);
+  const [reviewerPassword, setReviewerPassword] = useState('');
+  const [isVerifyingPassword, setIsVerifyingPassword] = useState(false);
+  const [reviewerPasswordError, setReviewerPasswordError] = useState('');
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -32,6 +47,10 @@ export default function Login() {
   }, [resendCooldown]);
 
   async function handleSubmit() {
+    if (!isValidEmail(email)) {
+      setError('Digite um endereço de e-mail válido.');
+      return;
+    }
     if (hasSentCode) {
       if (resendCooldown > 0) {
         setLinkSent(true);
@@ -43,7 +62,13 @@ export default function Login() {
     setError('');
     setIsSubmitting(true);
     try {
-      await requestLoginLink(email.trim());
+      const authMethod = await requestLoginLink(email.trim());
+      if (authMethod === 'reviewer_password') {
+        setReviewerPassword('');
+        setReviewerPasswordError('');
+        setReviewerLoginVisible(true);
+        return;
+      }
       setLinkSent(true);
       setHasSentCode(true);
       setResendCooldown(30);
@@ -51,6 +76,34 @@ export default function Login() {
       setError(e instanceof Error ? e.message : 'Não foi possível enviar o link. Tente novamente.');
     } finally {
       setIsSubmitting(false);
+    }
+  }
+
+  async function handleGoogleLogin() {
+    setError('');
+    setIsGoogleSigningIn(true);
+    try {
+      const idToken = await requestGoogleIdToken();
+      if (!idToken) return;
+      await loginWithGoogle(idToken);
+      router.replace('/navegacao');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Não foi possível entrar com Google. Tente novamente.');
+    } finally {
+      setIsGoogleSigningIn(false);
+    }
+  }
+
+  async function handleReviewerLogin() {
+    setReviewerPasswordError('');
+    setIsVerifyingPassword(true);
+    try {
+      await reviewerLogin(email.trim(), reviewerPassword);
+      router.replace('/navegacao');
+    } catch (e) {
+      setReviewerPasswordError(e instanceof Error ? e.message : 'Senha inválida.');
+    } finally {
+      setIsVerifyingPassword(false);
     }
   }
 
@@ -91,6 +144,10 @@ export default function Login() {
 
   async function handleProvisionalLogin() {
     setError('');
+    if (!isValidEmail(email)) {
+      setError('Digite um endereço de e-mail válido.');
+      return;
+    }
     setIsSubmitting(true);
     try {
       await provisionalDevLogin(email.trim());
@@ -119,11 +176,15 @@ export default function Login() {
         value={email}
         onChangeText={(value) => {
           setEmail(value);
+          setError('');
           setLinkSent(false);
           setHasSentCode(false);
           setAccessCode('');
           setCodeError('');
           setResendCooldown(0);
+          setReviewerLoginVisible(false);
+          setReviewerPassword('');
+          setReviewerPasswordError('');
         }}
       />
       {linkSent ? (
@@ -160,6 +221,54 @@ export default function Login() {
           <Text style={styles.devButtonText}>Login provisório (desenvolvimento)</Text>
         </Pressable>
       ) : null}
+      {Platform.OS === 'android' ? (
+        <>
+          <View style={styles.divider}>
+            <View style={styles.dividerLine} />
+            <Text style={styles.dividerText}>ou entre com</Text>
+            <View style={styles.dividerLine} />
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            style={[styles.googleButton, isGoogleSigningIn && styles.buttonDisabled]}
+            disabled={isGoogleSigningIn || isSubmitting}
+            onPress={() => void handleGoogleLogin()}
+          >
+            {isGoogleSigningIn ? (
+              <ActivityIndicator color={colors.text} />
+            ) : (
+              <>
+                <Text style={styles.googleMark}>G</Text>
+                <Text style={styles.googleButtonText}>Continuar com Google</Text>
+              </>
+            )}
+          </Pressable>
+        </>
+      ) : null}
+      {Platform.OS === 'android' ? (
+        <View style={styles.termsDivider}>
+          <View style={styles.dividerLine} />
+        </View>
+      ) : null}
+      <Text style={styles.termsText}>
+        Ao continuar, você concorda com os nossos{' '}
+        <Text
+          accessibilityRole="link"
+          style={styles.termsLink}
+          onPress={() => void WebBrowser.openBrowserAsync(TERMS_URL)}
+        >
+          Termos de Uso
+        </Text>{' '}
+        e a{' '}
+        <Text
+          accessibilityRole="link"
+          style={styles.termsLink}
+          onPress={() => void WebBrowser.openBrowserAsync(PRIVACY_URL)}
+        >
+          Política de Privacidade
+        </Text>
+        .
+      </Text>
       {__DEV__ ? (
         <Pressable
           style={styles.textDiagnosticLink}
@@ -236,6 +345,62 @@ export default function Login() {
           </View>
         </View>
       </Modal>
+      <Modal
+        visible={reviewerLoginVisible}
+        transparent
+        animationType="fade"
+        statusBarTranslucent
+        onRequestClose={() => {
+          setReviewerLoginVisible(false);
+          setReviewerPassword('');
+          setReviewerPasswordError('');
+        }}
+      >
+        <View style={styles.codeModalOverlay}>
+          <View style={styles.codeModalCard}>
+            <Text style={styles.codeTitle}>Acesso da conta de teste</Text>
+            <Text style={styles.codeDescription}>Digite a senha fornecida para esta conta de teste.</Text>
+            <TextInput
+              style={styles.codeInput}
+              accessibilityLabel="Senha da conta de teste"
+              placeholder="Senha da conta de teste"
+              placeholderTextColor={colors.textMuted}
+              autoCapitalize="none"
+              autoCorrect={false}
+              secureTextEntry
+              autoFocus
+              value={reviewerPassword}
+              onChangeText={(value) => {
+                setReviewerPassword(value);
+                setReviewerPasswordError('');
+              }}
+            />
+            {reviewerPasswordError ? <Text style={styles.error}>{reviewerPasswordError}</Text> : null}
+            <Pressable
+              style={[styles.button, (!reviewerPassword || isVerifyingPassword) && styles.buttonDisabled]}
+              disabled={!reviewerPassword || isVerifyingPassword}
+              onPress={() => void handleReviewerLogin()}
+            >
+              {isVerifyingPassword ? (
+                <ActivityIndicator color={colors.onAccent} />
+              ) : (
+                <Text style={styles.buttonText}>Entrar</Text>
+              )}
+            </Pressable>
+            <Pressable
+              style={styles.codeSecondaryButton}
+              disabled={isVerifyingPassword}
+              onPress={() => {
+                setReviewerLoginVisible(false);
+                setReviewerPassword('');
+                setReviewerPasswordError('');
+              }}
+            >
+              <Text style={styles.guestButtonText}>Fechar</Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -292,6 +457,61 @@ const styles = StyleSheet.create({
   },
   buttonDisabled: {
     opacity: 0.5,
+  },
+  googleButton: {
+    minHeight: 50,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    backgroundColor: colors.surface,
+  },
+  googleMark: {
+    color: '#4285F4',
+    fontSize: 19,
+    fontWeight: '700',
+  },
+  googleButtonText: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  divider: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 6,
+    marginBottom: 2,
+  },
+  dividerLine: {
+    flex: 1,
+    height: StyleSheet.hairlineWidth,
+    backgroundColor: '#64748b',
+  },
+  dividerText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    textAlign: 'center',
+  },
+  termsDivider: {
+    marginTop: 2,
+    marginBottom: -2,
+  },
+  termsText: {
+    color: colors.textMuted,
+    fontSize: 12,
+    lineHeight: 18,
+    textAlign: 'center',
+    paddingHorizontal: 4,
+  },
+  termsLink: {
+    color: colors.text,
+    textDecorationLine: 'underline',
+    fontWeight: '600',
   },
   buttonText: {
     width: '100%',
