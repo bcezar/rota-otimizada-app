@@ -210,7 +210,7 @@ export default function Subscription() {
         <Pressable accessibilityLabel="Voltar" onPress={() => router.back()}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </Pressable>
-        <Text style={styles.title}>Plano Pro</Text>
+        <Text style={styles.title} numberOfLines={1}>Plano Pro</Text>
         <View style={styles.headerSpacer} />
       </View>
 
@@ -221,7 +221,7 @@ export default function Subscription() {
           <View style={styles.card}>
             <View style={styles.statusRow}>
               <View style={[styles.statusDot, isActive ? styles.statusActive : styles.statusCancelled]} />
-              <Text style={styles.statusText}>
+              <Text style={styles.statusText} numberOfLines={1}>
                 {isActive ? 'Assinatura ativa' : remainsProAfterCancellation ? 'Renovação cancelada' : 'Plano Pro'}
               </Text>
             </View>
@@ -292,7 +292,7 @@ export default function Subscription() {
                 {isRefreshingDeletionStatus ? (
                   <ActivityIndicator size="small" color={colors.accent} />
                 ) : (
-                  <Text style={styles.refreshButtonText}>Atualizar status</Text>
+                  <Text style={styles.refreshButtonText} numberOfLines={1}>Atualizar status</Text>
                 )}
               </Pressable>
             </View>
@@ -313,7 +313,7 @@ export default function Subscription() {
             </Pressable>
           ) : isActive ? (
             <Pressable style={styles.cancelButton} onPress={() => setConfirmationVisible(true)}>
-              <Text style={styles.cancelButtonText}>Cancelar plano</Text>
+              <Text style={styles.cancelButtonText} numberOfLines={1}>Cancelar plano</Text>
             </Pressable>
           ) : null}
           {error ? <Text style={styles.errorText}>{error}</Text> : null}
@@ -402,7 +402,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.background, paddingHorizontal: 20 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, marginBottom: 20 },
   headerSpacer: { width: 24 },
-  title: { color: colors.text, fontSize: 20, fontWeight: '700' },
+  title: { color: colors.text, fontSize: 20, fontWeight: '700', flexShrink: 0, paddingRight: 4 },
   loading: { marginTop: 40 },
   content: { gap: 16, paddingBottom: 28 },
   card: {
@@ -421,19 +421,44 @@ const styles = StyleSheet.create({
     padding: 16,
     gap: 10,
   },
-  deletionStatusTitle: { color: colors.text, fontSize: 15, fontWeight: '700' },
-  refreshButton: { minHeight: 40, alignItems: 'center', justifyContent: 'center' },
-  refreshButtonText: { color: colors.accent, fontWeight: '700' },
+  deletionStatusTitle: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '700',
+    width: '100%',
+    flexShrink: 0,
+    paddingRight: 4,
+  },
+  refreshButton: { minHeight: 40, width: '100%', alignItems: 'center', justifyContent: 'center' },
+  refreshButtonText: {
+    color: colors.accent,
+    fontWeight: '700',
+    flexShrink: 0,
+    paddingHorizontal: 4,
+  },
   statusRow: { flexDirection: 'row', alignItems: 'center', gap: 9 },
   statusDot: { width: 9, height: 9, borderRadius: 5 },
   statusActive: { backgroundColor: colors.success },
   statusCancelled: { backgroundColor: colors.textMuted },
-  statusText: { color: colors.text, fontSize: 16, fontWeight: '700' },
+  statusText: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    flexShrink: 0,
+    paddingRight: 4,
+  },
   divider: { height: 1, backgroundColor: colors.border },
   infoRow: { gap: 4 },
-  infoLabel: { color: colors.textMuted, fontSize: 13 },
-  infoValue: { color: colors.text, fontSize: 15, fontWeight: '600' },
-  note: { color: colors.textMuted, fontSize: 13, lineHeight: 19 },
+  infoLabel: { color: colors.textMuted, fontSize: 13, width: '100%', paddingRight: 4 },
+  infoValue: {
+    color: colors.text,
+    fontSize: 15,
+    fontWeight: '600',
+    width: '100%',
+    flexShrink: 0,
+    paddingRight: 4,
+  },
+  note: { color: colors.textMuted, fontSize: 13, lineHeight: 19, width: '100%', paddingRight: 4 },
   cancelButton: {
     minHeight: 48,
     alignItems: 'center',
@@ -443,7 +468,12 @@ const styles = StyleSheet.create({
     borderColor: colors.danger,
     paddingHorizontal: 16,
   },
-  cancelButtonText: { color: colors.danger, fontWeight: '700' },
+  cancelButtonText: {
+    color: colors.danger,
+    fontWeight: '700',
+    flexShrink: 0,
+    paddingHorizontal: 4,
+  },
   errorContainer: { flex: 1, justifyContent: 'center', alignItems: 'center', gap: 16 },
   errorText: { color: colors.danger, fontSize: 13, lineHeight: 18 },
   secondaryButton: { padding: 12 },

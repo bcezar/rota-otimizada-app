@@ -1185,10 +1185,14 @@ export default function Navegacao() {
                       {(distanceToDisplay != null || durationToDisplay != null) && routePanelLevel !== 15 ? (
                         <View style={styles.legMetrics}>
                           {distanceToDisplay != null ? (
-                            <Text style={styles.legDistance}>{distanceToDisplay.toFixed(1)} km</Text>
+                            <Text numberOfLines={1} style={styles.legDistance}>
+                              {distanceToDisplay.toFixed(1)} km
+                            </Text>
                           ) : null}
                           {durationToDisplay != null ? (
-                            <Text style={styles.legTime}>{formatRouteDuration(durationToDisplay)}</Text>
+                            <Text numberOfLines={1} style={styles.legTime}>
+                              {formatRouteDuration(durationToDisplay)}
+                            </Text>
                           ) : null}
                         </View>
                       ) : null}
@@ -1236,6 +1240,7 @@ export default function Navegacao() {
                             styles.navigateButtonText,
                             routePanelLevel === 15 && styles.actionButtonTextCompact,
                           ]}
+                          numberOfLines={1}
                         >
                           Navegar
                         </Text>
@@ -1253,6 +1258,7 @@ export default function Navegacao() {
                             styles.visitedButtonText,
                             routePanelLevel === 15 && styles.actionButtonTextCompact,
                           ]}
+                          numberOfLines={1}
                         >
                           {stop.order === orderedStops[orderedStops.length - 1]?.order && !lastResult.destination
                             ? 'Concluir'
@@ -1319,17 +1325,19 @@ export default function Navegacao() {
                   <View style={styles.endpointActions}>
                     <Pressable style={styles.navigateButton} onPress={handleNavigate}>
                       <Ionicons name="navigate" size={18} color={colors.onAccent} />
-                      <Text style={styles.navigateButtonText}>Navegar</Text>
+                      <Text style={styles.navigateButtonText} numberOfLines={1}>Navegar</Text>
                     </Pressable>
                     {allStopsResolved ? (
                       <Pressable style={styles.visitedButton} onPress={() => openRouteCompletion()}>
                         <Ionicons name="checkmark" size={18} color={colors.success} />
-                        <Text style={styles.visitedButtonText}>Concluir rota</Text>
+                        <Text style={styles.visitedButtonText} numberOfLines={1}>Concluir rota</Text>
                       </Pressable>
                     ) : (
                       <Pressable style={styles.endpointReturnButton} onPress={returnToNextPendingStop}>
                         <Ionicons name="arrow-back" size={17} color={colors.text} />
-                        <Text style={styles.endpointReturnButtonText}>Voltar às paradas</Text>
+                        <Text style={styles.endpointReturnButtonText} numberOfLines={1}>
+                          Voltar às paradas
+                        </Text>
                       </Pressable>
                     )}
                   </View>
@@ -1340,7 +1348,7 @@ export default function Navegacao() {
 
           {isNavigationStarted && !activeStop && !activeDestination && routePanelLevel === 50 ? (
             <Pressable style={styles.finishedButton} onPress={() => openRouteCompletion()}>
-              <Text style={styles.visitedButtonText}>Rota concluída · Finalizar</Text>
+              <Text style={styles.visitedButtonText} numberOfLines={1}>Rota concluída · Finalizar</Text>
             </Pressable>
           ) : null}
         </Animated.View>
@@ -1614,10 +1622,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background,
   },
   pinBadge: {
-    minWidth: 30,
-    height: 30,
-    paddingHorizontal: 5,
-    borderRadius: 15,
+    minWidth: 38,
+    height: 38,
+    paddingHorizontal: 2,
+    borderRadius: 19,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -1628,7 +1636,16 @@ const styles = StyleSheet.create({
   pinBadgeFixed: { backgroundColor: colors.textMuted },
   pinBadgeVisited: { backgroundColor: colors.success },
   pinBadgeFailed: { backgroundColor: colors.dangerMuted },
-  pinBadgeText: { color: colors.onAccent, fontWeight: '700', fontSize: 12 },
+  pinBadgeText: {
+    color: colors.onAccent,
+    fontWeight: '700',
+    fontSize: 12,
+    lineHeight: 15,
+    includeFontPadding: false,
+    flexShrink: 0,
+    minWidth: 24,
+    textAlign: 'center',
+  },
   searchBar: {
     position: 'absolute',
     left: 16,
@@ -1970,7 +1987,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     marginBottom: 10,
   },
-  startButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 16 },
+  startButtonText: { color: colors.onAccent, fontWeight: '700', fontSize: 16, width: '100%', textAlign: 'center' },
   stopList: { flex: 1, flexShrink: 1 },
   stopListCompact: { flex: 0, flexShrink: 0, maxHeight: 84 },
   stopListDefault: { maxHeight: '78%' },
@@ -2050,17 +2067,26 @@ const styles = StyleSheet.create({
   },
   stopRowFailed: { backgroundColor: 'rgba(180, 83, 97, 0.08)' },
   orderBadge: {
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    minWidth: 36,
+    height: 36,
+    paddingHorizontal: 4,
+    borderRadius: 18,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.accent,
   },
-  orderBadgeActive: { width: 34, height: 34, borderRadius: 17 },
+  orderBadgeActive: { minWidth: 40, height: 40, borderRadius: 20 },
   orderBadgeVisited: { backgroundColor: colors.success },
   orderBadgeFailed: { backgroundColor: colors.dangerMuted },
-  orderText: { color: colors.onAccent, fontSize: 12, fontWeight: '700' },
+  orderText: {
+    color: colors.onAccent,
+    fontSize: 12,
+    lineHeight: 15,
+    fontWeight: '700',
+    includeFontPadding: false,
+    minWidth: 24,
+    textAlign: 'center',
+  },
   stopCopy: { flex: 1, gap: 3 },
   stopAddress: { color: colors.text, fontSize: 14, fontWeight: '600' },
   stopAddressCompact: { fontSize: 13 },
@@ -2070,9 +2096,25 @@ const styles = StyleSheet.create({
   stopCaption: { color: colors.textMuted, fontSize: 12 },
   failedLabel: { color: colors.dangerMuted, fontSize: 11, fontWeight: '700' },
   visitedLabel: { color: colors.textMuted, fontSize: 11, fontWeight: '600' },
-  legMetrics: { alignItems: 'flex-end', maxWidth: 116 },
-  legDistance: { color: colors.textMuted, fontSize: 12, fontWeight: '600' },
-  legTime: { color: colors.textMuted, fontSize: 10, textAlign: 'right' },
+  legMetrics: { alignItems: 'flex-end', width: 84, minWidth: 84, flexShrink: 0 },
+  legDistance: {
+    color: colors.textMuted,
+    fontSize: 12,
+    fontWeight: '600',
+    includeFontPadding: false,
+    flexShrink: 0,
+    width: '100%',
+    paddingRight: 8,
+    textAlign: 'right',
+  },
+  legTime: {
+    color: colors.textMuted,
+    fontSize: 11,
+    textAlign: 'right',
+    includeFontPadding: false,
+    width: '100%',
+    paddingRight: 8,
+  },
   endpointMetrics: { gap: 2, marginTop: 2 },
   activeActions: {
     flexDirection: 'row',
@@ -2108,7 +2150,14 @@ const styles = StyleSheet.create({
   },
   actionButtonCompact: { height: 34 },
   actionButtonTextCompact: { fontSize: 12 },
-  navigateButtonText: { color: colors.onAccent, fontSize: 15, fontWeight: '700' },
+  navigateButtonText: {
+    color: colors.onAccent,
+    fontSize: 15,
+    fontWeight: '700',
+    
+    includeFontPadding: false,
+    paddingRight: 4,
+  },
   visitedButton: {
     flex: 1,
     height: 46,
@@ -2120,7 +2169,13 @@ const styles = StyleSheet.create({
     borderColor: colors.success,
     borderRadius: 10,
   },
-  visitedButtonText: { color: colors.success, fontSize: 14, fontWeight: '700' },
+  visitedButtonText: {
+    color: colors.success,
+    fontSize: 14,
+    fontWeight: '700',
+    includeFontPadding: false,
+    paddingRight: 4,
+  },
   finishedButton: {
     alignItems: 'center',
     justifyContent: 'center',

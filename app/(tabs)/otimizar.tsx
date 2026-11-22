@@ -295,18 +295,22 @@ const styles = StyleSheet.create({
     fontWeight: '600',
   },
   stopsCountBadge: {
-    minWidth: 20,
-    height: 20,
-    borderRadius: 10,
+    minWidth: 32,
+    height: 28,
+    borderRadius: 14,
     backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 6,
+    paddingHorizontal: 9,
   },
   stopsCountText: {
     color: colors.onAccent,
-    fontSize: 11,
-    fontWeight: '700',
+    fontSize: 10,
+    fontWeight: '500',
+    paddingRight: 8,
+    flex: 1,
+    textAlign: 'center',
+
   },
   emptyText: {
     color: colors.textMuted,

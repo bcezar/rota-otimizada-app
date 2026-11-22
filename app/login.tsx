@@ -84,7 +84,12 @@ export default function Login() {
     setIsGoogleSigningIn(true);
     try {
       const idToken = await requestGoogleIdToken();
-      if (!idToken) return;
+      if (!idToken) {
+        setError(
+          'O Google não concluiu o login. Se você selecionou uma conta, confira o nome do pacote e o SHA-1 da assinatura Android cadastrados no Google Cloud.',
+        );
+        return;
+      }
       await loginWithGoogle(idToken);
       router.replace('/navegacao');
     } catch (e) {
@@ -239,7 +244,9 @@ export default function Login() {
             ) : (
               <>
                 <Text style={styles.googleMark}>G</Text>
-                <Text style={styles.googleButtonText}>Continuar com Google</Text>
+                <Text style={styles.googleButtonText} numberOfLines={1}>
+                  Continuar com Google
+                </Text>
               </>
             )}
           </Pressable>
@@ -459,11 +466,11 @@ const styles = StyleSheet.create({
     opacity: 0.5,
   },
   googleButton: {
+    width: '100%',
     minHeight: 50,
-    flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    gap: 12,
+    position: 'relative',
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: 10,
@@ -474,11 +481,18 @@ const styles = StyleSheet.create({
     color: '#4285F4',
     fontSize: 19,
     fontWeight: '700',
+    position: 'absolute',
+    left: 18,
   },
   googleButtonText: {
     color: colors.text,
     fontSize: 15,
     fontWeight: '600',
+    width: '100%',
+    textAlign: 'center',
+    flexShrink: 0,
+    includeFontPadding: false,
+    paddingRight: 4,
   },
   divider: {
     flexDirection: 'row',
