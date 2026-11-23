@@ -13,6 +13,10 @@ module.exports = ({ config }) => ({
     [
       'expo-build-properties',
       {
+        android: {
+          enableMinifyInReleaseBuilds: true,
+          enableShrinkResourcesInReleaseBuilds: true,
+        },
         ios: {
           enableSceneSupport: true,
         },
@@ -31,5 +35,6 @@ module.exports = ({ config }) => ({
         ],
       },
     ],
+    './plugins/withOptionalPortraitFeature',
   ],
 });
