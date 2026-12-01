@@ -3,17 +3,24 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 
 import { ApiError } from '../../src/api/client';
 import * as routesApi from '../../src/api/routes';
+import * as savedRoutesApi from '../../src/api/savedRoutes';
 import type {
   AnonymousOptimizationUsage,
+  SavedRouteStopDetails,
   StopLimitExceededDetail,
 } from '../../src/api/types';
 import { useAuth } from '../../src/auth/AuthContext';
@@ -37,6 +44,7 @@ export default function Otimizar() {
     setDestinationMode,
     fixedFirst,
     fixedLast,
+    clearAll,
     setLastResult,
     lastResult,
     resetNavigation,
@@ -47,6 +55,9 @@ export default function Otimizar() {
   const [error, setError] = useState('');
   const [guestUsage, setGuestUsage] = useState<AnonymousOptimizationUsage | null>(null);
   const [destinationSheetVisible, setDestinationSheetVisible] = useState(false);
+  const [saveRouteVisible, setSaveRouteVisible] = useState(false);
+  const [saveRouteName, setSaveRouteName] = useState('');
+  const [isSavingAndCreating, setIsSavingAndCreating] = useState(false);
 
   useFocusEffect(useCallback(() => {
     if (token) {
@@ -97,6 +108,106 @@ export default function Otimizar() {
     ...stops.map((stop) => stop.address),
     resolvedDestination,
   ]);
+  const hasRouteContent = Boolean(
+    stops.length || origin.trim() || destination.trim() || destinationMode !== 'none' || lastResult,
+  );
+
+  function startNewRoute() {
+    clearAll();
+    setError('');
+    setSaveRouteVisible(false);
+    router.setParams({ editRoute: undefined });
+  }
+
+  function requestNewRoute() {
+    if (!hasRouteContent) {
+      startNewRoute();
+      return;
+    }
+
+    Alert.alert(
+      'Criar nova rota?',
+      'O que você quer fazer com os endereços atuais?',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        { text: 'Descartar', style: 'destructive', onPress: startNewRoute },
+        {
+          text: 'Salvar',
+          onPress: () => {
+            if (!token) {
+              Alert.alert(
+                'Entre para salvar a rota',
+                'As rotas salvas ficam na sua conta e podem ser acessadas em outros dispositivos.',
+                [
+                  { text: 'Cancelar', style: 'cancel' },
+                  { text: 'Entrar', onPress: () => router.push('/login') },
+                ],
+              );
+              return;
+            }
+            if (!canOptimizeRoute) {
+              Alert.alert(
+                'Rota incompleta',
+                'Adicione pelo menos dois locais diferentes para salvar esta rota.',
+              );
+              return;
+            }
+            setSaveRouteName(`Rota ${new Date().toLocaleDateString('pt-BR')}`);
+            setSaveRouteVisible(true);
+          },
+        },
+      ],
+    );
+  }
+
+  async function handleSaveAndCreateNew() {
+    if (!token || !saveRouteName.trim() || isSavingAndCreating) return;
+    setIsSavingAndCreating(true);
+    try {
+      const addresses = stops.map((stop) => stop.address);
+      const result = await routesApi.optimizeRoute(
+        addresses,
+        token,
+        origin.trim() || undefined,
+        resolvedDestination?.trim() || undefined,
+        fixedFirst,
+        fixedLast,
+        stops.map((stop) => stop.id),
+      );
+      const stopDetails: SavedRouteStopDetails[] = stops.map((stop) => ({
+        id: stop.id,
+        address: stop.address,
+        description: stop.description,
+        place_name: stop.placeName,
+        client: stop.client,
+        tags: stop.tags,
+      }));
+      await savedRoutesApi.saveRoute(
+        saveRouteName.trim(),
+        result,
+        {
+          addresses,
+          origin: origin.trim() || undefined,
+          destination: resolvedDestination?.trim() || undefined,
+          fixed_first: fixedFirst ?? undefined,
+          fixed_last: fixedLast ?? undefined,
+          stop_ids: stops.map((stop) => stop.id),
+        },
+        stopDetails,
+        destinationMode,
+        token,
+      );
+      startNewRoute();
+      Alert.alert('Rota salva', 'A rota foi salva e os campos estão prontos para uma nova rota.');
+    } catch (cause) {
+      Alert.alert(
+        'Não foi possível salvar',
+        cause instanceof Error ? cause.message : 'Tente novamente.',
+      );
+    } finally {
+      setIsSavingAndCreating(false);
+    }
+  }
 
   async function handleOptimize() {
     if (!canOptimizeRoute) return;
@@ -255,17 +366,76 @@ export default function Otimizar() {
         </Pressable>
       ) : null}
 
-      <Pressable
-        style={[styles.optimizeButton, (!canOptimizeRoute || (!token && guestUsage?.remaining === 0)) && styles.buttonDisabled]}
-        disabled={!canOptimizeRoute || isOptimizing || (!token && guestUsage?.remaining === 0)}
-        onPress={handleOptimize}
+      <View style={styles.bottomActions}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Criar nova rota"
+          style={styles.newRouteButton}
+          disabled={isOptimizing || isSavingAndCreating}
+          onPress={requestNewRoute}
+        >
+          <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
+          <Text style={styles.newRouteText}>Nova rota</Text>
+        </Pressable>
+        <Pressable
+          style={[styles.optimizeButton, (!canOptimizeRoute || (!token && guestUsage?.remaining === 0)) && styles.buttonDisabled]}
+          disabled={!canOptimizeRoute || isOptimizing || (!token && guestUsage?.remaining === 0)}
+          onPress={handleOptimize}
+        >
+          {isOptimizing ? (
+            <ActivityIndicator color={colors.onAccent} />
+          ) : (
+            <Text style={styles.optimizeButtonText}>Otimizar rota</Text>
+          )}
+        </Pressable>
+      </View>
+
+      <Modal
+        visible={saveRouteVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => !isSavingAndCreating && setSaveRouteVisible(false)}
       >
-        {isOptimizing ? (
-          <ActivityIndicator color={colors.onAccent} />
-        ) : (
-          <Text style={styles.optimizeButtonText}>Otimizar rota</Text>
-        )}
-      </Pressable>
+        <KeyboardAvoidingView
+          style={styles.saveRouteBackdrop}
+          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+        >
+          <Pressable style={StyleSheet.absoluteFill} onPress={() => !isSavingAndCreating && setSaveRouteVisible(false)} />
+          <View style={styles.saveRouteCard}>
+            <Text style={styles.saveRouteTitle}>Salvar rota</Text>
+            <Text style={styles.saveRouteDescription}>Dê um nome para encontrar essa rota depois.</Text>
+            <TextInput
+              autoFocus
+              maxLength={100}
+              style={styles.saveRouteInput}
+              placeholder="Nome da rota"
+              placeholderTextColor={colors.textMuted}
+              value={saveRouteName}
+              onChangeText={setSaveRouteName}
+              returnKeyType="done"
+              onSubmitEditing={() => void handleSaveAndCreateNew()}
+            />
+            <Pressable
+              style={[styles.saveRouteButton, (!saveRouteName.trim() || isSavingAndCreating) && styles.buttonDisabled]}
+              disabled={!saveRouteName.trim() || isSavingAndCreating}
+              onPress={() => void handleSaveAndCreateNew()}
+            >
+              {isSavingAndCreating ? (
+                <ActivityIndicator color={colors.onAccent} />
+              ) : (
+                <Text style={styles.saveRouteButtonText}>Salvar e criar nova rota</Text>
+              )}
+            </Pressable>
+            <Pressable
+              style={styles.saveRouteCancel}
+              disabled={isSavingAndCreating}
+              onPress={() => setSaveRouteVisible(false)}
+            >
+              <Text style={styles.saveRouteCancelText}>Cancelar</Text>
+            </Pressable>
+          </View>
+        </KeyboardAvoidingView>
+      </Modal>
 
       <OptionSheet
         visible={destinationSheetVisible}
@@ -431,11 +601,86 @@ const styles = StyleSheet.create({
   guestUsage: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
   signupLink: { color: colors.accent, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   optimizeButton: {
+    flex: 1,
     backgroundColor: colors.accent,
     borderRadius: 10,
     padding: 14,
     alignItems: 'center',
     marginTop: 12,
+  },
+  bottomActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  newRouteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 48,
+    paddingHorizontal: 2,
+    marginTop: 12,
+  },
+  newRouteText: {
+    color: colors.accent,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  saveRouteBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 24,
+    backgroundColor: 'rgba(0,0,0,0.45)',
+  },
+  saveRouteCard: {
+    width: '100%',
+    maxWidth: 420,
+    backgroundColor: colors.surface,
+    borderRadius: 18,
+    padding: 22,
+    gap: 14,
+  },
+  saveRouteTitle: {
+    color: colors.text,
+    fontSize: 20,
+    fontWeight: '700',
+  },
+  saveRouteDescription: {
+    color: colors.textMuted,
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  saveRouteInput: {
+    minHeight: 48,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 10,
+    paddingHorizontal: 14,
+    color: colors.text,
+    fontSize: 16,
+  },
+  saveRouteButton: {
+    minHeight: 48,
+    borderRadius: 10,
+    backgroundColor: colors.accent,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 14,
+  },
+  saveRouteButtonText: {
+    color: colors.onAccent,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  saveRouteCancel: {
+    alignItems: 'center',
+    padding: 8,
+  },
+  saveRouteCancelText: {
+    color: colors.textMuted,
+    fontWeight: '600',
   },
   buttonDisabled: {
     opacity: 0.5,
