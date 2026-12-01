@@ -274,7 +274,7 @@ export function StopsProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => a.order - b.order)[0];
     setRouteStopStatuses({});
     setActiveStopOrder(firstStop?.order ?? null);
-    setIsDestinationActive(false);
+    setIsDestinationActive(!firstStop && !!lastResult?.destination);
     setIsNavigationStarted(true);
   }
 
@@ -288,7 +288,7 @@ export function StopsProvider({ children }: { children: ReactNode }) {
       .sort((a, b) => a.order - b.order)[0];
     setRouteStopStatuses({});
     setActiveStopOrder(firstStop?.order ?? null);
-    setIsDestinationActive(false);
+    setIsDestinationActive(!firstStop && !!lastResult?.destination);
   }
 
   function selectRouteStop(order: number) {

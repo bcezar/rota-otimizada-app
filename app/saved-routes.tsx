@@ -17,6 +17,7 @@ import * as savedRoutesApi from '../src/api/savedRoutes';
 import type { SavedRoute, SavedRouteInputs } from '../src/api/types';
 import { useAuth } from '../src/auth/AuthContext';
 import { useStops, type DestinationMode, type Stop } from '../src/stops/StopsContext';
+import { hasAtLeastTwoDistinctRouteLocations } from '../src/stops/routeEligibility';
 import { colors } from '../src/theme/colors';
 
 function routeStops(route: SavedRoute): Stop[] {
@@ -93,8 +94,19 @@ export default function SavedRoutes() {
   async function handleUseRoute(route: SavedRoute) {
     if (!token) return;
     const stops = routeStops(route);
-    if (stops.length < 2) {
-      Alert.alert('Rota incompleta', 'Esta rota não tem pelo menos duas paradas para otimizar.');
+    const origin = route.inputs.origin ?? '';
+    const destinationMode = destinationModeFor(route.inputs);
+    const destination = destinationMode === 'return_to_origin'
+      ? origin
+      : destinationMode === 'custom'
+        ? route.inputs.destination ?? ''
+        : '';
+    if (!hasAtLeastTwoDistinctRouteLocations([
+      origin,
+      ...stops.map((stop) => stop.address),
+      destination,
+    ])) {
+      Alert.alert('Rota incompleta', 'Esta rota precisa ter pelo menos dois locais diferentes.');
       return;
     }
     setLoadingCode(route.code);
@@ -102,8 +114,8 @@ export default function SavedRoutes() {
       const result = await routesApi.optimizeRoute(
         stops.map((stop) => stop.address),
         token,
-        route.inputs.origin || undefined,
-        route.inputs.destination || undefined,
+        origin || undefined,
+        destination || undefined,
         route.inputs.fixed_first || undefined,
         route.inputs.fixed_last || undefined,
         stops.map((stop) => stop.id),
@@ -111,8 +123,8 @@ export default function SavedRoutes() {
       );
       loadSavedRoute({
         stops,
-        origin: route.inputs.origin ?? '',
-        destination: route.inputs.destination ?? '',
+        origin,
+        destination,
         destinationMode: destinationModeFor(route.inputs),
         fixedFirst: route.inputs.fixed_first ?? null,
         fixedLast: route.inputs.fixed_last ?? null,

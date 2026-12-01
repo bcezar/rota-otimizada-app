@@ -21,6 +21,7 @@ import { OptionSheet } from '../../src/components/OptionSheet';
 import { SettingsRow } from '../../src/components/SettingsRow';
 import { usePreferences } from '../../src/preferences/PreferencesContext';
 import { useStops } from '../../src/stops/StopsContext';
+import { hasAtLeastTwoDistinctRouteLocations } from '../../src/stops/routeEligibility';
 import { colors } from '../../src/theme/colors';
 
 export default function Otimizar() {
@@ -85,17 +86,23 @@ export default function Otimizar() {
       : destinationMode === 'custom'
         ? destination
         : 'Não especificado';
+  const resolvedDestination =
+    destinationMode === 'return_to_origin'
+      ? origin
+      : destinationMode === 'custom'
+        ? destination
+        : undefined;
+  const canOptimizeRoute = hasAtLeastTwoDistinctRouteLocations([
+    origin,
+    ...stops.map((stop) => stop.address),
+    resolvedDestination,
+  ]);
 
   async function handleOptimize() {
+    if (!canOptimizeRoute) return;
     setError('');
     setIsOptimizing(true);
     try {
-      const resolvedDestination =
-        destinationMode === 'return_to_origin'
-          ? origin
-          : destinationMode === 'custom'
-            ? destination
-            : undefined;
       const result = await routesApi.optimizeRoute(
         stops.map((stop) => stop.address),
         token,
@@ -173,7 +180,20 @@ export default function Otimizar() {
         </View>
 
         {stops.length === 0 ? (
-          <Text style={styles.emptyText}>Adicione ao menos 2 paradas para otimizar.</Text>
+          <View style={styles.emptyState}>
+            <View style={styles.emptyIllustration}>
+              <Ionicons name="map-outline" size={38} color={colors.accent} />
+              <Ionicons name="location" size={20} color={colors.accent} style={styles.emptyPin} />
+            </View>
+            <Text style={styles.emptyTitle}>
+              {canOptimizeRoute ? 'Sua rota está pronta' : 'Monte sua rota'}
+            </Text>
+            <Text style={styles.emptyText}>
+              {canOptimizeRoute
+                ? 'Você já selecionou dois locais diferentes. Toque em “Otimizar rota” para calcular o trajeto.'
+                : 'Adicione pelo menos dois locais diferentes. Você pode escolher uma partida e uma parada ou um destino final.'}
+            </Text>
+          </View>
         ) : (
           stops.map((item) => (
             <View
@@ -213,6 +233,14 @@ export default function Otimizar() {
             </View>
           ))
         )}
+        {stops.length > 0 && !canOptimizeRoute ? (
+          <View style={styles.routeHint}>
+            <Ionicons name="information-circle-outline" size={18} color={colors.textMuted} />
+            <Text style={styles.routeHintText}>
+              Escolha pelo menos dois locais diferentes para otimizar a rota.
+            </Text>
+          </View>
+        ) : null}
       </ScrollView>
 
       {error ? <Text style={styles.error}>{error}</Text> : null}
@@ -228,8 +256,8 @@ export default function Otimizar() {
       ) : null}
 
       <Pressable
-        style={[styles.optimizeButton, (stops.length < 2 || (!token && guestUsage?.remaining === 0)) && styles.buttonDisabled]}
-        disabled={stops.length < 2 || isOptimizing || (!token && guestUsage?.remaining === 0)}
+        style={[styles.optimizeButton, (!canOptimizeRoute || (!token && guestUsage?.remaining === 0)) && styles.buttonDisabled]}
+        disabled={!canOptimizeRoute || isOptimizing || (!token && guestUsage?.remaining === 0)}
         onPress={handleOptimize}
       >
         {isOptimizing ? (
@@ -312,10 +340,54 @@ const styles = StyleSheet.create({
     textAlign: 'center',
 
   },
+  emptyState: {
+    alignItems: 'center',
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.border,
+    borderRadius: 16,
+    paddingHorizontal: 20,
+    paddingVertical: 24,
+    marginTop: 8,
+    marginBottom: 12,
+  },
+  emptyIllustration: {
+    width: 72,
+    height: 72,
+    borderRadius: 36,
+    backgroundColor: colors.background,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 14,
+  },
+  emptyPin: {
+    position: 'absolute',
+    right: 13,
+    top: 12,
+  },
+  emptyTitle: {
+    color: colors.text,
+    fontSize: 16,
+    fontWeight: '700',
+    textAlign: 'center',
+    marginBottom: 6,
+  },
   emptyText: {
     color: colors.textMuted,
     textAlign: 'center',
-    marginVertical: 24,
+    lineHeight: 20,
+  },
+  routeHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 2,
+    marginBottom: 8,
+  },
+  routeHintText: {
+    flex: 1,
+    color: colors.textMuted,
+    fontSize: 12,
   },
   stopCard: {
     flexDirection: 'row',

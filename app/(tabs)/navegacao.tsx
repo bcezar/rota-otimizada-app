@@ -137,7 +137,7 @@ export default function Navegacao() {
   );
   const activeStop = orderedStops.find((stop) => stop.order === activeStopOrder) ?? null;
   const nextPendingStop = orderedStops.find((stop) => !routeStopStatuses[stop.order]) ?? null;
-  const allStopsResolved = orderedStops.length > 0 && orderedStops.every((stop) => !!routeStopStatuses[stop.order]);
+  const allStopsResolved = orderedStops.every((stop) => !!routeStopStatuses[stop.order]);
   const completionVisitedCount = Object.values(completionStatuses).filter((status) => status === 'visited').length;
   const completionSkippedCount = Object.values(completionStatuses).filter((status) => status === 'failed').length;
   const activeLocalStop = activeStop ? stops.find((stop) => stop.id === stopIdsByOrder[activeStop.order]) : null;
@@ -1053,7 +1053,9 @@ export default function Navegacao() {
               <View style={styles.routeHeaderText}>
                 <Text style={styles.routeTitle}>Rota otimizada</Text>
                 <Text style={styles.routeSummary}>
-                  {orderedStops.length} {orderedStops.length === 1 ? 'parada' : 'paradas'}
+                  {orderedStops.length === 0
+                    ? 'Trajeto direto'
+                    : `${orderedStops.length} ${orderedStops.length === 1 ? 'parada' : 'paradas'}`}
                   {' · '}{lastResult.total_distance_km.toFixed(1)} km
                   {lastResult.total_duration_min != null
                     ? ` · ${Math.round(lastResult.total_duration_min)} min`
