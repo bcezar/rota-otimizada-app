@@ -13,10 +13,12 @@ import { useAddressBook } from '../src/addressBook/AddressBookContext';
 import * as routesApi from '../src/api/routes';
 import { SafeAreaScreen } from '../src/components/SafeAreaScreen';
 import { useDebouncedValue } from '../src/hooks/useDebouncedValue';
+import { useDeviceLocationHint } from '../src/hooks/useDeviceLocationHint';
 import { colors } from '../src/theme/colors';
 
 export default function AddSavedAddress() {
   const { addAddress } = useAddressBook();
+  const locationHint = useDeviceLocationHint();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const [isConfirming, setIsConfirming] = useState(false);
@@ -31,7 +33,7 @@ export default function AddSavedAddress() {
     }
     let cancelled = false;
     routesApi
-      .autocomplete(trimmed)
+      .autocomplete(trimmed, locationHint)
       .then((res) => {
         if (!cancelled) setSuggestions(res.suggestions);
       })
@@ -41,13 +43,13 @@ export default function AddSavedAddress() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery]);
+  }, [debouncedQuery, locationHint]);
 
   async function confirmAddress(address: string) {
     setError('');
     setIsConfirming(true);
     try {
-      await routesApi.geocode(address);
+      await routesApi.geocode(address, locationHint);
       const id = addAddress(address);
       router.replace({ pathname: '/address-detail', params: { id } });
     } catch {

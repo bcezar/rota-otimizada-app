@@ -333,12 +333,9 @@ const styles = StyleSheet.create({
   },
   stopsCountText: {
     color: colors.onAccent,
-    fontSize: 10,
-    fontWeight: '500',
-    paddingRight: 8,
-    flex: 1,
+    fontSize: 14,
+    fontWeight: '600',
     textAlign: 'center',
-
   },
   emptyState: {
     alignItems: 'center',

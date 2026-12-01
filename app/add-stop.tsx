@@ -20,6 +20,7 @@ import { useAddressBook } from '../src/addressBook/AddressBookContext';
 import * as routesApi from '../src/api/routes';
 import { SafeAreaScreen } from '../src/components/SafeAreaScreen';
 import { useDebouncedValue } from '../src/hooks/useDebouncedValue';
+import { useDeviceLocationHint } from '../src/hooks/useDeviceLocationHint';
 import { usePreferences } from '../src/preferences/PreferencesContext';
 import { useStops } from '../src/stops/StopsContext';
 import { colors } from '../src/theme/colors';
@@ -36,6 +37,7 @@ export default function AddStop() {
     setInitialLocationHint,
   } = useStops();
   const { defaultOrigin, defaultDestination } = usePreferences();
+  const deviceLocationHint = useDeviceLocationHint();
   const { addresses: savedAddresses } = useAddressBook();
   const [query, setQuery] = useState('');
   const [suggestions, setSuggestions] = useState<string[]>([]);
@@ -49,6 +51,7 @@ export default function AddStop() {
     defaultOrigin.trim() ||
     destination.trim() ||
     defaultDestination.trim();
+  const searchLocationHint = deviceLocationHint ?? locationHint;
 
   useSpeechRecognitionEvent('start', () => {
     setIsListening(true);
@@ -95,7 +98,7 @@ export default function AddStop() {
     }
     let cancelled = false;
     routesApi
-      .autocomplete(trimmed, locationHint)
+      .autocomplete(trimmed, searchLocationHint)
       .then((res) => {
         if (!cancelled) setSuggestions(res.suggestions);
       })
@@ -105,13 +108,13 @@ export default function AddStop() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, isHydrated, locationHint]);
+  }, [debouncedQuery, isHydrated, searchLocationHint]);
 
   async function confirmAddress(address: string) {
     setError('');
     setIsConfirming(true);
     try {
-      const geocoded = await routesApi.geocode(address, locationHint);
+      const geocoded = await routesApi.geocode(address, searchLocationHint);
       addStop(address);
       setLocationHint({ lat: geocoded.lat, lng: geocoded.lng });
       router.back();

@@ -14,6 +14,7 @@ import {
 import * as routesApi from '../src/api/routes';
 import { SafeAreaScreen } from '../src/components/SafeAreaScreen';
 import { useDebouncedValue } from '../src/hooks/useDebouncedValue';
+import { useDeviceLocationHint } from '../src/hooks/useDeviceLocationHint';
 import { usePreferences } from '../src/preferences/PreferencesContext';
 import { useStops } from '../src/stops/StopsContext';
 import { colors } from '../src/theme/colors';
@@ -26,6 +27,8 @@ export default function PickDefaultAddress() {
   const effectiveScope = scope ?? 'preferences';
   const preferences = usePreferences();
   const stopsContext = useStops();
+  const deviceLocationHint = useDeviceLocationHint();
+  const searchLocationHint = deviceLocationHint ?? stopsContext.locationHint;
   const setOriginValue =
     effectiveScope === 'stops' ? stopsContext.setOrigin : preferences.setDefaultOrigin;
   const setDestinationValue =
@@ -46,7 +49,7 @@ export default function PickDefaultAddress() {
     }
     let cancelled = false;
     routesApi
-      .autocomplete(trimmed)
+      .autocomplete(trimmed, searchLocationHint)
       .then((res) => {
         if (!cancelled) setSuggestions(res.suggestions);
       })
@@ -56,7 +59,7 @@ export default function PickDefaultAddress() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery]);
+  }, [debouncedQuery, searchLocationHint]);
 
   function commit(address: string) {
     if (target === 'origin') {
@@ -89,6 +92,7 @@ export default function PickDefaultAddress() {
       const position = await Location.getCurrentPositionAsync({
         accuracy: Location.Accuracy.Balanced,
       });
+      stopsContext.setLocationHint({ lat: position.coords.latitude, lng: position.coords.longitude });
       const res = await routesApi.reverseGeocode(
         position.coords.latitude,
         position.coords.longitude,
