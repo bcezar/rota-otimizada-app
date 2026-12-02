@@ -35,6 +35,7 @@ interface StopsContextValue {
   removeStop: (id: string) => void;
   updateStopDescription: (id: string, description: string) => void;
   updateStop: (id: string, patch: Partial<Omit<Stop, 'id'>>) => void;
+  clearStops: () => void;
   clearAll: () => void;
   origin: string;
   setOrigin: (value: string) => void;
@@ -261,6 +262,14 @@ export function StopsProvider({ children }: { children: ReactNode }) {
     resetNavigation();
   }
 
+  function clearStops() {
+    setStops([]);
+    setFixedFirst(null);
+    setFixedLast(null);
+    setLastResult(null);
+    resetNavigation();
+  }
+
   function resetNavigation() {
     setIsNavigationStarted(false);
     setActiveStopOrder(null);
@@ -329,6 +338,7 @@ export function StopsProvider({ children }: { children: ReactNode }) {
         removeStop,
         updateStopDescription,
         updateStop,
+        clearStops,
         clearAll,
         origin,
         setOrigin,

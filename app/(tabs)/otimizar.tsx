@@ -44,6 +44,7 @@ export default function Otimizar() {
     setDestinationMode,
     fixedFirst,
     fixedLast,
+    clearStops,
     clearAll,
     setLastResult,
     lastResult,
@@ -54,17 +55,28 @@ export default function Otimizar() {
   const [isOptimizing, setIsOptimizing] = useState(false);
   const [error, setError] = useState('');
   const [guestUsage, setGuestUsage] = useState<AnonymousOptimizationUsage | null>(null);
+  const [hasSavedRoutes, setHasSavedRoutes] = useState(false);
   const [destinationSheetVisible, setDestinationSheetVisible] = useState(false);
   const [saveRouteVisible, setSaveRouteVisible] = useState(false);
   const [saveRouteName, setSaveRouteName] = useState('');
   const [isSavingAndCreating, setIsSavingAndCreating] = useState(false);
 
   useFocusEffect(useCallback(() => {
+    let cancelled = false;
     if (token) {
       setGuestUsage(null);
-      return undefined;
+      savedRoutesApi.listSavedRoutes(token)
+        .then((savedRoutes) => {
+          if (!cancelled) setHasSavedRoutes(savedRoutes.length > 0);
+        })
+        .catch(() => {
+          if (!cancelled) setHasSavedRoutes(false);
+        });
+      return () => {
+        cancelled = true;
+      };
     }
-    let cancelled = false;
+    setHasSavedRoutes(false);
     routesApi.getAnonymousOptimizationUsage()
       .then((usage) => {
         if (!cancelled) setGuestUsage(usage);
@@ -160,6 +172,24 @@ export default function Otimizar() {
     );
   }
 
+  function requestClearStops() {
+    Alert.alert(
+      'Remover todas as paradas?',
+      'A partida e o destino final serão mantidos.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Remover',
+          style: 'destructive',
+          onPress: () => {
+            clearStops();
+            setError('');
+          },
+        },
+      ],
+    );
+  }
+
   async function handleSaveAndCreateNew() {
     if (!token || !saveRouteName.trim() || isSavingAndCreating) return;
     setIsSavingAndCreating(true);
@@ -197,6 +227,7 @@ export default function Otimizar() {
         destinationMode,
         token,
       );
+      setHasSavedRoutes(true);
       startNewRoute();
       Alert.alert('Rota salva', 'A rota foi salva e os campos estão prontos para uma nova rota.');
     } catch (cause) {
@@ -257,7 +288,19 @@ export default function Otimizar() {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Otimizar rota</Text>
+      <View style={styles.titleRow}>
+        <Text style={styles.title}>Otimizar rota</Text>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Criar nova rota"
+          style={styles.newRouteButton}
+          disabled={isOptimizing || isSavingAndCreating}
+          onPress={requestNewRoute}
+        >
+          <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
+          <Text style={styles.newRouteText}>Nova rota</Text>
+        </Pressable>
+      </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
         <SettingsRow
@@ -282,6 +325,13 @@ export default function Otimizar() {
           label="Adicionar parada"
           onPress={() => router.push('/add-stop')}
         />
+        {token && hasSavedRoutes ? (
+          <SettingsRow
+            icon="bookmark-outline"
+            label="Carregar rota salva"
+            onPress={() => router.push('/saved-routes')}
+          />
+        ) : null}
 
         <View style={styles.stopsHeader}>
           <Text style={styles.stopsHeaderText}>Paradas adicionadas</Text>
@@ -367,16 +417,17 @@ export default function Otimizar() {
       ) : null}
 
       <View style={styles.bottomActions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Criar nova rota"
-          style={styles.newRouteButton}
-          disabled={isOptimizing || isSavingAndCreating}
-          onPress={requestNewRoute}
-        >
-          <Ionicons name="add-circle-outline" size={17} color={colors.accent} />
-          <Text style={styles.newRouteText}>Nova rota</Text>
-        </Pressable>
+        {stops.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Remover todos os endereços das paradas"
+            style={styles.removeAllButton}
+            disabled={isOptimizing || isSavingAndCreating}
+            onPress={requestClearStops}
+          >
+            <Text style={styles.removeAllText}>Remover todos endereços</Text>
+          </Pressable>
+        ) : null}
         <Pressable
           style={[styles.optimizeButton, (!canOptimizeRoute || (!token && guestUsage?.remaining === 0)) && styles.buttonDisabled]}
           disabled={!canOptimizeRoute || isOptimizing || (!token && guestUsage?.remaining === 0)}
@@ -470,7 +521,26 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 20,
     fontWeight: '700',
+    flex: 1,
+    marginBottom: 0,
+  },
+  titleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
     marginBottom: 8,
+  },
+  newRouteButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: 40,
+    paddingHorizontal: 4,
+  },
+  newRouteText: {
+    color: colors.accent,
+    fontSize: 12,
+    fontWeight: '700',
   },
   scroll: {
     flex: 1,
@@ -601,31 +671,26 @@ const styles = StyleSheet.create({
   guestUsage: { color: colors.textMuted, fontSize: 12, textAlign: 'center' },
   signupLink: { color: colors.accent, fontSize: 13, fontWeight: '600', textAlign: 'center' },
   optimizeButton: {
-    flex: 1,
     backgroundColor: colors.accent,
     borderRadius: 10,
     padding: 14,
     alignItems: 'center',
-    marginTop: 12,
+    marginTop: 0,
   },
   bottomActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
+    gap: 2,
   },
-  newRouteButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
+  removeAllButton: {
+    alignSelf: 'center',
+    minHeight: 30,
     justifyContent: 'center',
-    gap: 4,
-    minHeight: 48,
-    paddingHorizontal: 2,
-    marginTop: 12,
+    paddingHorizontal: 8,
   },
-  newRouteText: {
-    color: colors.accent,
-    fontSize: 12,
-    fontWeight: '700',
+  removeAllText: {
+    color: colors.danger,
+    fontSize: 13,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   saveRouteBackdrop: {
     flex: 1,

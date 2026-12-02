@@ -2,7 +2,7 @@
   "expo": {
     "name": "Rota Otimizada",
     "slug": "rota-otimizada-app",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "scheme": "rota-otimizada-app",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
