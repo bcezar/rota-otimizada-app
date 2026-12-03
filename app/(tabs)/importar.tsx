@@ -3,16 +3,19 @@ import * as DocumentPicker from 'expo-document-picker';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { parseCSVText, parseXLSXBase64, type ParsedRow } from '../../src/importAddresses/parse';
+import type { AddressValidationCandidate } from '../../src/api/types';
+import { AddressValidationReview } from '../../src/components/AddressValidationReview';
+import { confirmAddressCandidate, createAddressReviewRows, validateAddressRows, type AddressReviewRow } from '../../src/importAddresses/review';
+import { parseCSVText, parseXLSXBase64 } from '../../src/importAddresses/parse';
 import { useStops } from '../../src/stops/StopsContext';
 import { colors } from '../../src/theme/colors';
 
 const MAX_STOPS = 50;
 
 type FileType = 'csv' | 'xlsx';
-type Step = 'select' | 'preview';
+type Step = 'select' | 'review';
 
 const TEMPLATE_CSV =
   '﻿endereco,descricao\r\n' +
@@ -20,14 +23,15 @@ const TEMPLATE_CSV =
   'Av. Paulista 1000 São Paulo SP,""\r\n';
 
 export default function Importar() {
-  const { stops, addStops } = useStops();
+  const { stops, addStops, locationHint, setLocationHint } = useStops();
   const [fileType, setFileType] = useState<FileType>('csv');
   const [fileName, setFileName] = useState<string | null>(null);
   const [fileUri, setFileUri] = useState<string | null>(null);
   const [step, setStep] = useState<Step>('select');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [rows, setRows] = useState<ParsedRow[]>([]);
+  const [reviewRows, setReviewRows] = useState<AddressReviewRow[]>([]);
+  const [isChecking, setIsChecking] = useState(false);
   const [skipped, setSkipped] = useState(0);
 
   function resetFile() {
@@ -71,25 +75,41 @@ export default function Importar() {
         setError('Nenhum endereço válido encontrado no arquivo.');
         return;
       }
-      setRows(parsed.rows);
+      if (parsed.rows.length > MAX_STOPS) {
+        setError(`O arquivo contém ${parsed.rows.length} endereços. Importe até ${MAX_STOPS} por vez.`);
+        return;
+      }
       setSkipped(parsed.skipped);
-      setStep('preview');
+      const pending = createAddressReviewRows(parsed.rows);
+      setReviewRows(pending.map((row) => ({ ...row, status: 'checking' })));
+      setStep('review');
+      setIsChecking(true);
+      const validated = await validateAddressRows(pending, locationHint);
+      setReviewRows(validated);
+      setIsChecking(false);
     } catch {
       setError('Erro ao ler o arquivo. Tente novamente.');
     }
   }
 
   function handleApply(mode: 'add' | 'replace') {
-    const total = mode === 'replace' ? rows.length : stops.length + rows.length;
+    const confirmedRows = reviewRows.filter((row) => row.status === 'confirmed');
+    if (!confirmedRows.length || confirmedRows.length !== reviewRows.length) {
+      setError('Confirme cada endereço ou remova as linhas que não deseja importar.');
+      return;
+    }
+    const total = mode === 'replace' ? confirmedRows.length : stops.length + confirmedRows.length;
     if (total > MAX_STOPS) {
       setError(`Limite de ${MAX_STOPS} paradas excedido (${total} no total). Reduza a quantidade.`);
       return;
     }
-    addStops(rows, mode);
-    setNotice(mode === 'replace' ? `Substituídas ${rows.length} paradas.` : `Adicionadas ${rows.length} paradas.`);
+    addStops(confirmedRows.map(({ address, description }) => ({ address, description })), mode);
+    const latestCoordinates = confirmedRows[confirmedRows.length - 1]?.confirmedCoordinates;
+    if (latestCoordinates) setLocationHint(latestCoordinates);
+    setNotice(mode === 'replace' ? `Substituídas ${confirmedRows.length} paradas.` : `Adicionadas ${confirmedRows.length} paradas.`);
     setTimeout(() => setNotice(''), 3000);
     setStep('select');
-    setRows([]);
+    setReviewRows([]);
     setSkipped(0);
     resetFile();
   }
@@ -180,10 +200,11 @@ export default function Importar() {
           </>
         ) : (
           <>
+            <Text style={styles.reviewHeading}>Revise os endereços</Text>
             <View style={styles.statRow}>
-              <Ionicons name="checkmark-circle" size={18} color={colors.success} />
+              <Ionicons name="list-outline" size={18} color={colors.accent} />
               <Text style={styles.statText}>
-                <Text style={styles.statBold}>{rows.length}</Text> endereços encontrados
+                <Text style={styles.statBold}>{reviewRows.filter((row) => row.status === 'confirmed').length}</Text> de {reviewRows.length} confirmados
               </Text>
             </View>
             {skipped > 0 ? (
@@ -195,13 +216,32 @@ export default function Importar() {
               </View>
             ) : null}
 
+            {isChecking ? <ActivityIndicator color={colors.accent} /> : null}
+
+            <ScrollView style={styles.reviewScroll} contentContainerStyle={styles.reviewContent} keyboardShouldPersistTaps="handled">
+              <AddressValidationReview
+                rows={reviewRows}
+                disabled={isChecking}
+                onAddressChange={(id, address) => setReviewRows((current) => current.map((row) => row.id === id ? { ...row, address, status: 'pending', candidates: [], confirmedCoordinates: undefined } : row))}
+                onRetry={(id) => {
+                  const row = reviewRows.find((item) => item.id === id);
+                  if (!row) return;
+                  setReviewRows((current) => current.map((item) => item.id === id ? { ...item, status: 'checking' } : item));
+                  void validateAddressRows([row], locationHint).then((validated) => setReviewRows((current) => current.map((item) => item.id === id ? validated[0] : item)));
+                }}
+                onConfirm={(id, candidate: AddressValidationCandidate) => setReviewRows((current) => current.map((row) => row.id === id ? confirmAddressCandidate(row, candidate) : row))}
+                onRemove={(id) => setReviewRows((current) => current.filter((row) => row.id !== id))}
+                onEditConfirmed={(id) => setReviewRows((current) => current.map((row) => row.id === id ? { ...row, status: 'pending', candidates: [], confirmedCoordinates: undefined } : row))}
+              />
+            </ScrollView>
+
             {error ? <Text style={styles.error}>{error}</Text> : null}
 
             <Text style={styles.actionLabel}>O que deseja fazer?</Text>
-            <Pressable style={styles.importButton} onPress={() => handleApply('add')}>
+            <Pressable style={[styles.importButton, (isChecking || reviewRows.length === 0 || reviewRows.some((row) => row.status !== 'confirmed')) && styles.buttonDisabled]} disabled={isChecking || reviewRows.length === 0 || reviewRows.some((row) => row.status !== 'confirmed')} onPress={() => handleApply('add')}>
               <Text style={styles.importButtonText}>Adicionar às paradas atuais</Text>
             </Pressable>
-            <Pressable style={styles.replaceButton} onPress={() => handleApply('replace')}>
+            <Pressable style={[styles.replaceButton, (isChecking || reviewRows.length === 0 || reviewRows.some((row) => row.status !== 'confirmed')) && styles.buttonDisabled]} disabled={isChecking || reviewRows.length === 0 || reviewRows.some((row) => row.status !== 'confirmed')} onPress={() => handleApply('replace')}>
               <Text style={styles.importButtonText}>Substituir lista atual</Text>
             </Pressable>
             <Pressable style={styles.backButton} onPress={() => setStep('select')}>
@@ -222,6 +262,7 @@ const styles = StyleSheet.create({
     padding: 24,
   },
   content: {
+    maxHeight: '100%',
     gap: 12,
   },
   title: {
@@ -363,4 +404,7 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: 8,
   },
+  reviewHeading: { color: colors.text, fontSize: 16, fontWeight: '700', textAlign: 'center' },
+  reviewScroll: { maxHeight: 360 },
+  reviewContent: { gap: 10, paddingVertical: 4 },
 });

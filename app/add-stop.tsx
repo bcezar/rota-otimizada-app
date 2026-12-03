@@ -18,9 +18,12 @@ import {
 
 import { useAddressBook } from '../src/addressBook/AddressBookContext';
 import * as routesApi from '../src/api/routes';
+import type { AddressValidationCandidate } from '../src/api/types';
+import { AddressValidationReview } from '../src/components/AddressValidationReview';
 import { SafeAreaScreen } from '../src/components/SafeAreaScreen';
 import { useDebouncedValue } from '../src/hooks/useDebouncedValue';
 import { useDeviceLocationHint } from '../src/hooks/useDeviceLocationHint';
+import { confirmAddressCandidate, createAddressReviewRows, validateAddressRows, type AddressReviewRow } from '../src/importAddresses/review';
 import { usePreferences } from '../src/preferences/PreferencesContext';
 import { useStops } from '../src/stops/StopsContext';
 import { colors } from '../src/theme/colors';
@@ -44,6 +47,7 @@ export default function AddStop() {
   const [isConfirming, setIsConfirming] = useState(false);
   const [isListening, setIsListening] = useState(false);
   const [error, setError] = useState('');
+  const [review, setReview] = useState<AddressReviewRow[]>([]);
   const debouncedQuery = useDebouncedValue(query, 400);
   const initialReferenceAddress =
     stops[stops.length - 1]?.address.trim() ||
@@ -51,7 +55,11 @@ export default function AddStop() {
     defaultOrigin.trim() ||
     destination.trim() ||
     defaultDestination.trim();
-  const searchLocationHint = deviceLocationHint ?? locationHint;
+  // While a route already has stops, continue suggestions from its latest
+  // geocoded stop; device location is the initial fallback for a new route.
+  const searchLocationHint = stops.length > 0
+    ? locationHint ?? deviceLocationHint
+    : deviceLocationHint ?? locationHint;
 
   useSpeechRecognitionEvent('start', () => {
     setIsListening(true);
@@ -110,19 +118,27 @@ export default function AddStop() {
     };
   }, [debouncedQuery, isHydrated, searchLocationHint]);
 
-  async function confirmAddress(address: string) {
+  async function reviewAddress(address: string) {
     setError('');
     setIsConfirming(true);
     try {
-      const geocoded = await routesApi.geocode(address, searchLocationHint);
-      addStop(address);
-      setLocationHint({ lat: geocoded.lat, lng: geocoded.lng });
-      router.back();
+      const rows = createAddressReviewRows([{ address, description: '' }]);
+      setReview(rows.map((row) => ({ ...row, status: 'checking' })));
+      setReview(await validateAddressRows(rows, searchLocationHint));
     } catch {
-      setError('Não foi possível localizar esse endereço. Tente ser mais específico.');
+      setError('Não foi possível verificar esse endereço. Tente novamente.');
     } finally {
       setIsConfirming(false);
     }
+  }
+
+  function confirmCandidate(id: string, candidate: AddressValidationCandidate) {
+    const row = review.find((item) => item.id === id);
+    if (!row) return;
+    const confirmed = confirmAddressCandidate(row, candidate);
+    addStop(confirmed.address);
+    setLocationHint(candidate.coordinates);
+    router.back();
   }
 
   async function handleVoiceInput() {
@@ -175,8 +191,8 @@ export default function AddStop() {
           placeholderTextColor={colors.textMuted}
           autoFocus
           value={query}
-          onChangeText={setQuery}
-          onSubmitEditing={() => query.trim() && confirmAddress(query.trim())}
+          onChangeText={(value) => { setQuery(value); setReview([]); }}
+          onSubmitEditing={() => query.trim() && void reviewAddress(query.trim())}
         />
         {Platform.OS !== 'web' ? (
           <Pressable
@@ -202,19 +218,36 @@ export default function AddStop() {
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {isConfirming ? <ActivityIndicator style={styles.loading} /> : null}
 
-      {showSuggestions ? (
+      {review.length ? (
+        <AddressValidationReview
+          rows={review}
+          disabled={isConfirming}
+          onAddressChange={(id, address) => setReview((current) => current.map((row) => row.id === id ? { ...row, address, status: 'pending', candidates: [], confirmedCoordinates: undefined } : row))}
+          onRetry={(id) => {
+            const row = review.find((item) => item.id === id);
+            if (!row) return;
+            setReview((current) => current.map((item) => item.id === id ? { ...item, status: 'checking' } : item));
+            void validateAddressRows([row], searchLocationHint).then((validated) => setReview((current) => current.map((item) => item.id === id ? validated[0] : item)));
+          }}
+          onConfirm={confirmCandidate}
+          onRemove={() => { setReview([]); setQuery(''); }}
+          onEditConfirmed={() => setReview([])}
+        />
+      ) : null}
+
+      {showSuggestions && !review.length ? (
         <View>
           {suggestions.map((item, index) => (
             <Pressable
               key={`${item}-${index}`}
               style={styles.suggestion}
-              onPress={() => confirmAddress(item)}
+              onPress={() => { setQuery(item); void reviewAddress(item); }}
             >
               <Text style={styles.suggestionText}>{item}</Text>
             </Pressable>
           ))}
         </View>
-      ) : (
+      ) : !review.length ? (
         <View style={styles.optionsGrid}>
           <Pressable
             style={styles.optionButton}
@@ -242,7 +275,13 @@ export default function AddStop() {
             <Text style={styles.optionButtonText}>Importar</Text>
           </Pressable>
         </View>
-      )}
+      ) : null}
+
+      {!review.length && query.trim().length >= 3 ? (
+        <Pressable style={styles.verifyButton} disabled={isConfirming} onPress={() => void reviewAddress(query.trim())}>
+          <Text style={styles.verifyButtonText}>Verificar endereço digitado</Text>
+        </Pressable>
+      ) : null}
 
       <Pressable style={styles.cancelButton} onPress={() => router.back()}>
         <Text style={styles.cancelButtonText}>Voltar</Text>
@@ -344,4 +383,10 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
+  verifyButton: {
+    alignSelf: 'flex-start',
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+  },
+  verifyButtonText: { color: colors.accent, fontWeight: '600', fontSize: 14 },
 });

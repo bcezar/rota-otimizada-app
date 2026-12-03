@@ -25,6 +25,24 @@ export interface AutocompleteResponse {
 
 export interface GeocodeResponse extends Coordinates {}
 
+export interface AddressValidationCandidate {
+  address: string;
+  coordinates: Coordinates;
+  partial_match: boolean;
+  match_types: string[];
+  precision: string | null;
+}
+
+export interface AddressValidationItem {
+  input_address: string;
+  status: 'found' | 'not_found' | 'unavailable';
+  candidates: AddressValidationCandidate[];
+}
+
+export interface AddressValidationResponse {
+  results: AddressValidationItem[];
+}
+
 export interface ReverseGeocodeResponse {
   address: string;
 }
